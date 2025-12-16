@@ -1,0 +1,45 @@
+name: Label on Approval
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  label-on-approval:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - name: Check for maintainer approvals
+        id: check-approvals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_NUMBER=${{ github.event.pull_request.number }}
+
+          # Get all approvals using gh CLI
+          APPROVALS=$(gh pr view $PR_NUMBER --json reviews --jq '[.reviews[] | select(.state == "APPROVED")] | length')
+
+          echo "Total approvals: $APPROVALS"
+          echo "approvals=$APPROVALS" >> $GITHUB_OUTPUT
+
+          # Optional: Check if approvers are maintainers (have write access)
+          MAINTAINER_APPROVALS=$(gh pr view $PR_NUMBER --json reviews --jq '
+            [.reviews[] |
+              select(.state == "APPROVED") |
+              .author.login
+            ] | unique | length
+          ')
+
+          echo "Unique approver count: $MAINTAINER_APPROVALS"
+          echo "maintainer_approvals=$MAINTAINER_APPROVALS" >> $GITHUB_OUTPUT
+
+      - name: Add label if threshold met
+        if: steps.check-approvals.outputs.approvals >= 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_NUMBER=${{ github.event.pull_request.number }}
+          gh pr edit $PR_NUMBER --add-label "has one approval"
+          echo "✅ Added 'has one approval' label to PR #$PR_NUMBER"
